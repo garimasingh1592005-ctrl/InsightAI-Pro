@@ -10,5 +10,5 @@ reportlab
 openpyxl
 python-dotenv
 requests
-google-generativeai
+google-genai==1.30.0
 Pillow>=11.3.0
