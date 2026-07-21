@@ -1,0 +1,21 @@
+employee_id,age,department,job_role,monthly_income,years_at_company,work_life_balance,job_satisfaction,attrition
+E001,35,Sales,Sales Executive,5500,3,3,4,No
+E002,42,Research,Research Scientist,6200,7,4,3,No
+E003,28,HR,HR Specialist,3800,2,2,2,Yes
+E004,50,Sales,Sales Executive,8200,12,3,4,No
+E005,33,Research,Laboratory Technician,3100,4,3,3,No
+E006,45,Marketing,Marketing Specialist,5800,9,4,4,No
+E007,29,Sales,Sales Representative,2600,1,2,1,Yes
+E008,38,Research,Research Scientist,5400,5,3,3,No
+E009,41,IT,IT Specialist,6900,8,4,4,No
+E010,27,HR,HR Manager,4900,2,3,2,Yes
+E011,36,Sales,Sales Executive,5700,4,2,3,No
+E012,48,Marketing,Marketing Manager,9500,15,4,5,No
+E013,31,Research,Laboratory Technician,3300,3,3,2,No
+E014,39,IT,IT Manager,8800,10,4,4,No
+E015,26,Sales,Sales Representative,2400,1,1,1,Yes
+E016,44,Research,Research Scientist,7100,11,4,5,No
+E017,34,HR,HR Specialist,4200,5,3,3,No
+E018,37,Marketing,Marketing Specialist,6000,6,3,4,No
+E019,30,IT,IT Specialist,5200,3,3,3,No
+E020,49,Sales,Sales Executive,9100,14,4,4,No
