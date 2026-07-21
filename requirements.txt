@@ -11,4 +11,4 @@ openpyxl
 python-dotenv
 requests
 google-generativeai
-Pillow
+Pillow>=11.3.0
