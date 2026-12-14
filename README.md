@@ -5,7 +5,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ---
 ## Project Overview
-**InsightAI Pro** is a production-ready SaaS application designed for business analysts, students, researchers, data scientists, startups, managers, and consultants. It bridges the gap between raw data and decision-ready insights by combining automated exploratory data analysis, interactive visualizations, machine learning modeling, and Google Gemini-powered natural language explanations in a single, polished interface.
+**InsightAI Pro** is a full-featured analytics platform designed for business analysts, students, researchers, data scientists, startups, managers, and consultants. It bridges the gap between raw data and decision-ready insights by combining automated exploratory data analysis, interactive visualizations, machine learning modeling, and Google Gemini-powered natural language explanations in a single, polished interface.
 ---
 ## Architecture
 The application follows a **modular, layered architecture**:
