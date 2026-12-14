@@ -6,6 +6,7 @@ Auto-detects problem type, trains multiple models, and evaluates them.
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -26,6 +27,8 @@ from sklearn.metrics import (
     roc_auc_score,
 )
 from sklearn.model_selection import cross_val_score, train_test_split
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import LabelEncoder, StandardScaler
 from sklearn.naive_bayes import GaussianNB
 from sklearn.neighbors import KNeighborsClassifier, KNeighborsRegressor
 from sklearn.svm import SVC, SVR
@@ -43,6 +46,15 @@ class ModelResult:
     feature_importance: Optional[pd.Series] = None
 
 
+def _is_text(series: pd.Series) -> bool:
+    """True for object, string or category columns (works on old and new pandas)."""
+    return (
+        pd.api.types.is_object_dtype(series)
+        or pd.api.types.is_string_dtype(series)
+        or isinstance(series.dtype, pd.CategoricalDtype)
+    )
+
+
 def detect_problem_type(target_series: pd.Series) -> str:
     """
     Detect whether the target implies regression or classification.
@@ -55,45 +67,73 @@ def detect_problem_type(target_series: pd.Series) -> str:
     """
     if target_series is None:
         return "regression"
-    n_unique = target_series.nunique()
-    dtype = target_series.dtype
-    if n_unique <= 20 and (dtype == "object" or dtype.name == "category"
-                           or dtype.kind in "iu"):
+    y = target_series.dropna()
+    if pd.api.types.is_bool_dtype(y) or _is_text(y):
         return "classification"
-    if dtype == "object" or dtype.name == "category":
+    if not pd.api.types.is_numeric_dtype(y):
+        return "regression"
+    # Numeric: classification only for whole-number labels that repeat often.
+    # A column where almost every value is different (like Sales) is regression.
+    n_unique = y.nunique()
+    integer_valued = bool((y % 1 == 0).all())
+    if integer_valued and n_unique <= 20 and n_unique / max(len(y), 1) < 0.2:
         return "classification"
     return "regression"
 
 
 def prepare_features(df: pd.DataFrame, target: str) -> Tuple[pd.DataFrame, pd.Series]:
-    """
-    Prepare features and target with basic encoding.
+    """Return (X, y) with every feature numeric.
 
-    Args:
-        df: The dataframe.
-        target: The target column name.
-
-    Returns:
-        Tuple[DataFrame, Series]: Features (X) and target (y).
+    Scaling is NOT done here. It happens inside the model pipelines, so the
+    Predict form can pass raw encoded values straight to a trained model.
     """
     if df is None or target not in df.columns:
         raise ValueError("Invalid dataframe or target column.")
-    result = df.copy()
-    y = result[target]
-    X = result.drop(columns=[target])
+    data = df.dropna(subset=[target]).copy()
 
-    # Encode categorical features
-    for col in X.select_dtypes(include=["object", "category"]).columns:
-        X[col] = X[col].astype(str).astype("category").cat.codes
-    # Encode target if classification
-    if y.dtype == "object" or y.dtype.name == "category":
-        y = y.astype("category").cat.codes
-    return X, y
+    # Detect text columns that are really dates
+    for c in data.columns:
+        if c != target and _is_text(data[c]):
+            try:
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore")
+                    d = pd.to_datetime(data[c], errors="coerce")
+                if d.notna().sum() > 0.8 * len(data):
+                    data[c] = d
+            except Exception:
+                pass
+
+    # Expand datetime columns into numeric parts
+    for c in data.select_dtypes(include=["datetime"]).columns:
+        if c == target:
+            continue
+        data[f"{c}_year"] = data[c].dt.year
+        data[f"{c}_month"] = data[c].dt.month
+        data[f"{c}_day"] = data[c].dt.day
+        data[f"{c}_weekday"] = data[c].dt.dayofweek
+        data.drop(columns=[c], inplace=True)
+
+    y = data[target]
+    X = data.drop(columns=[target])
+    for c in X.columns:
+        if pd.api.types.is_bool_dtype(X[c]):
+            X[c] = X[c].astype(int)
+        elif not pd.api.types.is_numeric_dtype(X[c]):
+            X[c] = LabelEncoder().fit_transform(X[c].astype(str))
+    X = X.fillna(0).reset_index(drop=True)
+
+    if pd.api.types.is_datetime64_any_dtype(y):
+        y = y.astype("int64") // 10**9
+    elif _is_text(y):
+        y = LabelEncoder().fit_transform(y.astype(str))
+    return X, pd.Series(np.asarray(y))
 
 
 def get_models(problem_type: str) -> Dict[str, Any]:
     """
     Return a dictionary of model instances for the problem type.
+
+    Scale-sensitive models are wrapped in a pipeline with StandardScaler.
 
     Args:
         problem_type: 'classification' or 'regression'.
@@ -103,19 +143,20 @@ def get_models(problem_type: str) -> Dict[str, Any]:
     """
     if problem_type == "classification":
         return {
-            "Logistic Regression": LogisticRegression(max_iter=1000),
-            "Decision Tree": DecisionTreeClassifier(),
+            "Logistic Regression": make_pipeline(
+                StandardScaler(), LogisticRegression(max_iter=5000, random_state=42)),
+            "Decision Tree": DecisionTreeClassifier(random_state=42),
             "Random Forest": RandomForestClassifier(n_estimators=100, random_state=42),
-            "KNN": KNeighborsClassifier(),
-            "SVM": SVC(probability=True),
+            "KNN": make_pipeline(StandardScaler(), KNeighborsClassifier()),
+            "SVM": make_pipeline(StandardScaler(), SVC(probability=True, random_state=42)),
             "Naive Bayes": GaussianNB(),
         }
     return {
         "Linear Regression": LinearRegression(),
-        "Decision Tree": DecisionTreeRegressor(),
+        "Decision Tree": DecisionTreeRegressor(random_state=42),
         "Random Forest": RandomForestRegressor(n_estimators=100, random_state=42),
-        "KNN": KNeighborsRegressor(),
-        "SVM": SVR(),
+        "KNN": make_pipeline(StandardScaler(), KNeighborsRegressor()),
+        "SVM": make_pipeline(StandardScaler(), SVR()),
     }
 
 
@@ -146,10 +187,33 @@ def train_and_evaluate(
         return [], ""
 
     detected_type = problem_type or detect_problem_type(df[target])
+
+    if X.shape[1] == 0:
+        st.error("No usable feature columns were found besides the target.")
+        return [], detected_type
+    if len(X) < 8:
+        st.error("Not enough rows to train models (need at least 8 rows with a target value).")
+        return [], detected_type
+    if detected_type == "classification" and y.nunique() < 2:
+        st.error("The target has only one class, so there is nothing to classify.")
+        return [], detected_type
+
     models = get_models(detected_type)
 
+    # Stratify only when every class can appear in both the train and test sets.
+    stratify = None
+    if detected_type == "classification":
+        counts = y.value_counts()
+        n_test = int(np.ceil(len(y) * test_size))
+        if counts.min() >= 2 and n_test >= len(counts):
+            stratify = y
+
     X_train, X_test, y_train, y_test = train_test_split(
-        X, y, test_size=test_size, random_state=random_state
+        X,
+        y,
+        test_size=test_size,
+        random_state=random_state,
+        stratify=stratify,
     )
 
     results: List[ModelResult] = []
@@ -185,7 +249,12 @@ def _compute_metrics(
         metrics["recall"] = float(recall_score(y_true, y_pred, average="weighted", zero_division=0))
         metrics["f1"] = float(f1_score(y_true, y_pred, average="weighted", zero_division=0))
         try:
-            metrics["roc_auc"] = float(roc_auc_score(y_true, model.predict_proba(X_test), multi_output="ovr"))
+            proba = model.predict_proba(X_test)
+            if proba.shape[1] == 2:
+                metrics["roc_auc"] = float(roc_auc_score(y_true, proba[:, 1]))
+            else:
+                metrics["roc_auc"] = float(
+                    roc_auc_score(y_true, proba, multi_class="ovr", labels=model.classes_))
         except Exception:
             metrics["roc_auc"] = 0.0
         metrics["confusion_matrix"] = confusion_matrix(y_true, y_pred).tolist()
@@ -200,10 +269,13 @@ def _compute_metrics(
 def _extract_feature_importance(model, feature_names) -> Optional[pd.Series]:
     """Extract feature importance if the model supports it."""
     try:
-        if hasattr(model, "feature_importances_"):
-            return pd.Series(model.feature_importances_, index=feature_names)
-        if hasattr(model, "coef_"):
-            return pd.Series(np.abs(model.coef_).ravel(), index=feature_names)
+        estimator = model.steps[-1][1] if hasattr(model, "steps") else model
+        if hasattr(estimator, "feature_importances_"):
+            return pd.Series(estimator.feature_importances_, index=feature_names)
+        if hasattr(estimator, "coef_"):
+            coef = np.abs(np.asarray(estimator.coef_, dtype=float))
+            values = coef.mean(axis=0) if coef.ndim > 1 else coef.ravel()
+            return pd.Series(values, index=feature_names)
     except Exception:
         pass
     return None

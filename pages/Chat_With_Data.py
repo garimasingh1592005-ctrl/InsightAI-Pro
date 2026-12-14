@@ -31,7 +31,9 @@ def main() -> None:
     """Main entry point for the Chat With Data page."""
     st.title("💬 Chat With Data")
 
-    df = st.session_state.get("df_cleaned") or st.session_state.get("df")
+    df = st.session_state.get("df_cleaned")
+    if df is None:
+        df = st.session_state.get("df")
     file_name = st.session_state.get("file_name")
 
     if df is None:

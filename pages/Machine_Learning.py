@@ -24,7 +24,9 @@ def main() -> None:
     """Main entry point for the Machine Learning page."""
     st.title("🧠 Machine Learning")
 
-    df = st.session_state.get("df_cleaned") or st.session_state.get("df")
+    df = st.session_state.get("df_cleaned")
+    if df is None:
+        df = st.session_state.get("df")
     if df is None:
         st.warning("Please upload a dataset first from the Dashboard.")
         return
@@ -87,12 +89,20 @@ def main() -> None:
         if st.button("Predict"):
             try:
                 input_df = pd.DataFrame([input_data])
-                # Encode categoricals like training
                 from utils.ml import prepare_features
                 X_input, _ = prepare_features(df, target)
                 for col in input_df.columns:
-                    if col in X_input.columns and input_df[col].dtype == object:
-                        input_df[col] = input_df[col].astype(str).astype("category").cat.codes
+                    if col not in X_input.columns:
+                        continue
+                    if pd.api.types.is_numeric_dtype(df[col]):
+                        # text box returns a string, so convert back to a number
+                        input_df[col] = pd.to_numeric(input_df[col], errors="raise")
+                    else:
+                        # encode against the full dataset's categories, not one row
+                        categories = sorted(df[col].astype(str).unique())
+                        input_df[col] = pd.Categorical(
+                            input_df[col].astype(str), categories=categories
+                        ).codes
                 pred = predict_with_model(best_result.model, input_df[X_input.columns])
                 st.success(f"Prediction: {pred[0]}")
             except Exception as exc:

@@ -7,13 +7,11 @@ Generates professional PDF reports with KPIs, charts, and AI summaries.
 from __future__ import annotations
 
 import tempfile
-from pathlib import Path
 
 import matplotlib.pyplot as plt
 import streamlit as st
 
 from utils.report import generate_pdf_report
-from utils.session import get_session_value
 from utils.helpers import show_error, show_success
 
 
@@ -58,10 +56,11 @@ def main() -> None:
     """Main entry point for the Report Generator page."""
     st.title("📄 Report Generator")
 
-    df = st.session_state.get("df_cleaned") or st.session_state.get("df")
+    df = st.session_state.get("df_cleaned")
+    if df is None:
+        df = st.session_state.get("df")
     file_name = st.session_state.get("file_name")
     ai_summary = st.session_state.get("ai_insights")
-
     if df is None:
         st.warning("Please upload a dataset first from the Dashboard.")
         return
@@ -81,16 +80,19 @@ def main() -> None:
                 chart_path=chart_path,
             )
         if pdf_bytes:
-            st.download_button(
-                label="📥 Download PDF Report",
-                data=pdf_bytes,
-                file_name="InsightAI_Pro_Report.pdf",
-                mime="application/pdf",
-            )
+            st.session_state["report_pdf"] = pdf_bytes
             show_success("Report generated successfully.")
         else:
+            st.session_state.pop("report_pdf", None)
             show_error("Failed to generate report.")
 
+    if st.session_state.get("report_pdf"):
+        st.download_button(
+            label="📥 Download PDF Report",
+            data=st.session_state["report_pdf"],
+            file_name="InsightAI_Pro_Report.pdf",
+            mime="application/pdf",
+        )
 
-if __name__ == "__main__":
-    main()
+
+main()
