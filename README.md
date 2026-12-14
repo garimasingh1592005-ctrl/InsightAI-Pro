@@ -28,13 +28,24 @@ Business logic is fully separated from UI. Every utility module exposes a clean 
 - **Settings** — API key management, theme, session reset
 ---
 ## Screenshots
-Place screenshots in the `screenshots/` directory:
-- `screenshots/landing.png`
-- `screenshots/dashboard.png`
-- `screenshots/ai_insights.png`
-- `screenshots/chat.png`
-- `screenshots/ml.png`
-- `screenshots/visualizations.png`
+
+### Landing Page
+![Landing page](screenshots/landing.png)
+
+### Dashboard
+![Dashboard](screenshots/dashboard.png)
+
+### Visualizations
+![Visualizations](screenshots/visualizations.png)
+
+### AI Insights
+![AI insights](screenshots/ai_insights.png)
+
+### Chat With Data
+![Chat with data](screenshots/chat.png)
+
+### Machine Learning
+![Machine learning](screenshots/ml.png)
 ---
 ## Folder Structure
 ```
