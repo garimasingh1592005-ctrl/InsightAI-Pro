@@ -83,7 +83,7 @@ InsightAI-Pro/
 ## Installation
 ```bash
 # Clone the repository
-git clone [github.com](https://github.com/your-org/InsightAI-Pro.git)
+git clone [github.com](garimasingh1592005-ctrl/InsightAI-Pro)
 cd InsightAI-Pro
 # Create a virtual environment (Python 3.12)
 python -m venv venv
